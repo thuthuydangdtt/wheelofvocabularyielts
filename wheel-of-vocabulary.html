@@ -1,0 +1,154 @@
+<title>Wheel of Vocabulary</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;800&display=swap">
+<style>
+/* Layout: one narrow column — list input, then the slot row of picked words, then history */
+:root{
+  --bg:#f3f4f8; --surface:#ffffff; --fg:#1c1d2b; --muted:#666a80; --line:#dcdeea;
+  --accent:#4b3fd1; --accent-fg:#ffffff; --slot:#eceafd; --hit:#ffcf4a;
+  --font:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#14141d; --surface:#1d1e2a; --fg:#ececf5; --muted:#9a9db3; --line:#2e3042;
+  --accent:#8c82ff; --accent-fg:#14141d; --slot:#262445; --hit:#ffcf4a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#14141d; --surface:#1d1e2a; --fg:#ececf5; --muted:#9a9db3; --line:#2e3042;
+  --accent:#8c82ff; --accent-fg:#14141d; --slot:#262445; --hit:#ffcf4a; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px}
+.wrap{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+h1{font-size:28px;font-weight:800;margin:0;letter-spacing:-.02em;text-wrap:balance}
+.sub{color:var(--muted);margin:2px 0 0}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
+label{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+textarea{width:100%;min-height:150px;resize:vertical;font:inherit;color:var(--fg);background:var(--bg);
+  border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+textarea:focus,input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.count{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.stepper{display:flex;align-items:center;gap:8px}
+.stepper button{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font-size:20px;cursor:pointer}
+.stepper output{min-width:28px;text-align:center;font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
+.check{display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer}
+.check input{width:18px;height:18px;accent-color:var(--accent)}
+.spin{width:100%;padding:16px;border:0;border-radius:14px;background:var(--accent);color:var(--accent-fg);
+  font:800 19px var(--font);cursor:pointer;transition:transform .1s}
+.spin:active{transform:scale(.98)}
+.spin:disabled{opacity:.5;cursor:default}
+.slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.slot{background:var(--slot);border-radius:12px;min-height:72px;display:flex;align-items:center;justify-content:center;
+  padding:10px;text-align:center;font-weight:800;font-size:20px;overflow-wrap:anywhere;min-width:0;border:2px solid transparent}
+.slot.rolling{color:var(--muted);font-weight:600}
+.slot.done{border-color:var(--hit);animation:pop .35s ease}
+@keyframes pop{0%{transform:scale(.9)}60%{transform:scale(1.05)}100%{transform:scale(1)}}
+.empty{color:var(--muted);text-align:center;padding:14px 0;font-size:14px}
+.msg{color:#c0392b;font-size:14px;min-height:0}
+.hist{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.hist li{font-size:14px;color:var(--fg);border-top:1px solid var(--line);padding-top:6px}
+.hist li span{color:var(--muted);font-variant-numeric:tabular-nums;margin-right:8px}
+.link{background:none;border:0;color:var(--accent);font:600 13px var(--font);cursor:pointer;padding:4px 0}
+@media (prefers-reduced-motion:reduce){.slot.done{animation:none}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Wheel of Vocabulary</h1>
+    <p class="sub">Dán danh sách từ, chọn số từ muốn lấy, rồi bấm quay.</p>
+  </header>
+
+  <section class="panel">
+    <div class="row">
+      <label for="list">Danh sách từ</label>
+      <span class="count" id="count"></span>
+    </div>
+    <textarea id="list" placeholder="Mỗi dòng một từ, hoặc cách nhau bằng dấu phẩy"></textarea>
+    <div class="row">
+      <span style="font-size:14px">Số từ mỗi lần quay</span>
+      <div class="stepper">
+        <button id="minus" aria-label="Bớt một">−</button>
+        <output id="n">3</output>
+        <button id="plus" aria-label="Thêm một">+</button>
+      </div>
+    </div>
+    <label class="check"><input type="checkbox" id="remove"> Bỏ các từ đã trúng ra khỏi danh sách</label>
+  </section>
+
+  <button class="spin" id="spin">Quay</button>
+  <div class="msg" id="msg" role="status"></div>
+
+  <section class="slots" id="slots" aria-live="polite">
+    <div class="empty" style="grid-column:1/-1">Kết quả sẽ hiện ở đây</div>
+  </section>
+
+  <section class="panel" id="histPanel" hidden>
+    <div class="row">
+      <label>Các lần đã quay</label>
+      <button class="link" id="clear">Xóa lịch sử</button>
+    </div>
+    <ol class="hist" id="hist"></ol>
+  </section>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const SAMPLE="apple\nbanana\ncarrot\ndolphin\nelephant\nforest\nguitar\nharbor\nisland\njungle\nkitten\nlantern";
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+let n=parseInt(store.get("qt_n"))||3, history=[], spinning=false;
+$("list").value=store.get("qt_list")??SAMPLE;
+$("remove").checked=store.get("qt_remove")==="1";
+$("n").textContent=n;
+
+const words=()=>$("list").value.split(/[\n,]+/).map(s=>s.trim()).filter(Boolean);
+function updateCount(){const c=words().length;$("count").textContent=c+" từ";}
+updateCount();
+$("list").addEventListener("input",()=>{store.set("qt_list",$("list").value);updateCount();$("msg").textContent=""});
+$("remove").addEventListener("change",e=>store.set("qt_remove",e.target.checked?"1":"0"));
+function setN(v){n=Math.max(1,Math.min(20,v));$("n").textContent=n;store.set("qt_n",n)}
+$("minus").onclick=()=>setN(n-1);
+$("plus").onclick=()=>setN(n+1);
+
+function pick(arr,k){const a=[...arr];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a.slice(0,k)}
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+$("spin").onclick=()=>{
+  if(spinning)return;
+  const all=words();
+  if(!all.length){$("msg").textContent="Danh sách đang trống. Thêm vài từ rồi quay lại nhé.";return}
+  const k=Math.min(n,all.length);
+  $("msg").textContent=k<n?`Danh sách chỉ còn ${all.length} từ nên lấy ${k} từ.`:"";
+  const result=pick(all,k);
+  const box=$("slots");box.innerHTML="";
+  const slots=result.map(()=>{const d=document.createElement("div");d.className="slot rolling";box.appendChild(d);return d});
+  spinning=true;$("spin").disabled=true;
+  const start=performance.now(), base=reduce?0:900, gap=reduce?0:350;
+  function tick(t){
+    let running=false;
+    slots.forEach((s,i)=>{
+      if(s.classList.contains("done"))return;
+      if(t-start>=base+i*gap){s.textContent=result[i];s.className="slot done"}
+      else{running=true;s.textContent=all[Math.floor(Math.random()*all.length)]}
+    });
+    if(running)setTimeout(()=>requestAnimationFrame(tick),60);
+    else finish(result,all);
+  }
+  requestAnimationFrame(tick);
+};
+
+function finish(result,all){
+  spinning=false;$("spin").disabled=false;
+  history.unshift(result);
+  renderHist();
+  if($("remove").checked){
+    const left=[...all];result.forEach(w=>{const i=left.indexOf(w);if(i>-1)left.splice(i,1)});
+    $("list").value=left.join("\n");store.set("qt_list",$("list").value);updateCount();
+  }
+}
+function renderHist(){
+  $("histPanel").hidden=!history.length;
+  $("hist").innerHTML="";
+  history.forEach((r,i)=>{const li=document.createElement("li");const s=document.createElement("span");
+    s.textContent="#"+(history.length-i);li.append(s,document.createTextNode(r.join(", ")));$("hist").appendChild(li)});
+}
+$("clear").onclick=()=>{history=[];renderHist()};
+</script>
